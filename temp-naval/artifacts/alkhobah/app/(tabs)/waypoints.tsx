@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import React, { useCallback, useMemo, useRef, useState } from "react";
@@ -135,6 +135,21 @@ export default function WaypointsScreen() {
     const q = searchQuery.trim().toLowerCase();
     return sorted.filter(w => w.name.toLowerCase().includes(q));
   }, [sorted, searchQuery]);
+
+  // ── Reset state when leaving this screen ────────────────────────────────────
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        // عند مغادرة شاشة الإحداثيات: تصفير أي نقطة محددة
+        // حتى لا تؤثر على زر OK في شاشة الخريطة
+        setActionWp(null);
+        setMeasuringFrom(null);
+        setMeasureResult(null);
+        setSelectMode(false);
+        setSelectedIds(new Set());
+      };
+    }, [])
+  );
 
   // ── D-pad navigation through waypoint list ──────────────────────────────────
   useDeviceButtons((btn) => {

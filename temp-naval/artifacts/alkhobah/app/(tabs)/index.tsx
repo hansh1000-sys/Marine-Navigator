@@ -259,7 +259,9 @@ export default function MapScreen() {
   }, []);
 
   // ── Zoom & OK buttons ───────────────────────────────────────────────────────
+  // priority=10 يضمن أن شاشة الخريطة تأخذ الأولوية دائماً على شاشة الإحداثيات (priority=0)
   useDeviceButtons((btn) => {
+    if (!isFocused) return; // لا تعمل إلا عند الفعالية على شاشة الخريطة
     if (btn === "ZOOM_IN") {
       mapRef.current?.inject("map.setZoom(Math.min(map.getZoom()+1,18))");
       return true;
@@ -303,7 +305,7 @@ export default function MapScreen() {
       }
       return true;
     }
-  }, [measureMode, measureA, mapCenter]);
+  }, [isFocused, measureMode, measureA, mapCenter], 10);
 
   function cancelMeasure() {
     setMeasureMode("off");
