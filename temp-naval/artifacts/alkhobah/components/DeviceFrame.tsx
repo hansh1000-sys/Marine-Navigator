@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Alert, BackHandler, ImageBackground, Platform, Pressable,
+  Alert, BackHandler, ImageBackground, PanResponder, Platform, Pressable,
   ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
 import { DeviceButton, useDeviceButtons, useDeviceContext } from "@/context/DeviceContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -14,7 +14,6 @@ import {
 
 const DEVICE_IMG = require("../assets/images/device-frame.jpg");
 
-// ── Tab cycle: map → waypoints → destination → satellites → map ──────────────
 const TABS = [
   { route: "/(tabs)",             label: "خريطة",    icon: "🗺️" },
   { route: "/(tabs)/waypoints",   label: "إحداثيات", icon: "📍" },
@@ -32,7 +31,6 @@ function tabIdx(path: string) {
 const ZERO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const AC = "#00D4AA";
 
-// ── Tiny +/- stepper ─────────────────────────────────────────────────────────
 function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => void; onPlus: () => void }) {
   return (
     <View style={cs.stepRow}>
@@ -43,9 +41,57 @@ function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => voi
   );
 }
 
+// ── Draggable button overlay (في وضع المعايرة) ────────────────────────────────
+function DraggableBtn({
+  btnKey, selBtn, setSelBtn, getBtnStyle, onDragEnd, onPress,
+}: {
+  btnKey: BtnKey;
+  selBtn: BtnKey;
+  setSelBtn: (k: BtnKey) => void;
+  getBtnStyle: (k: BtnKey) => object;
+  onDragEnd: (key: BtnKey, dx: number, dy: number) => void;
+  onPress?: () => void;
+}) {
+  const { width: W, height: H } = useWindowDimensions();
+  const isDragging = useRef(false);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_e, gs) =>
+        Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3,
+      onPanResponderGrant: () => {
+        isDragging.current = false;
+        setSelBtn(btnKey);
+      },
+      onPanResponderMove: (_e, gs) => {
+        if (Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3) {
+          isDragging.current = true;
+        }
+      },
+      onPanResponderRelease: (_e, gs) => {
+        if (isDragging.current) {
+          onDragEnd(btnKey, gs.dx / W, gs.dy / H);
+        } else {
+          onPress?.();
+        }
+        isDragging.current = false;
+      },
+    })
+  ).current;
+
+  return (
+    <View
+      style={[getBtnStyle(btnKey), { cursor: "grab" } as any]}
+      {...panResponder.panHandlers}
+    />
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 export default function DeviceFrame({ children }: { children: React.ReactNode }) {
   const { width: W, height: H } = useWindowDimensions();
+  const insets   = useSafeAreaInsets();
   const router   = useRouter();
   const pathname = usePathname();
   const { isDark, setMode } = useTheme();
@@ -63,7 +109,6 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
     router.navigate(TABS[idx].route as any);
   }
 
-  // ── Frame-level button handlers ───────────────────────────────────────────
   useDeviceButtons((btn: DeviceButton) => {
     if (btn === "NAVIGATE") {
       goTab((activeTab + 1) % TABS.length);
@@ -75,7 +120,6 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
     }
   }, [activeTab, isDark]);
 
-  // ── Hardware back → exit dialog (or close calibration) ───────────────────
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -94,7 +138,6 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
     return () => sub.remove();
   }, [calMode]);
 
-  // ── Long-press activator (3s) on the "الخوبة للملاحة" label ───────────────
   function handlePressIn() {
     longRef.current = setTimeout(() => setCalMode(true), 3000);
   }
@@ -108,14 +151,13 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
     setCalMode(false);
   }
 
-  // ── Computed screen rect (ratios + calibration offsets) ───────────────────
+  // ── Computed screen rect ──────────────────────────────────────────────────
   const SL = W * (DEF_SCREEN.l + calib.screen.dl);
   const ST = H * (DEF_SCREEN.t + calib.screen.dt);
   const SW = W * (DEF_SCREEN.w + calib.screen.dw);
   const SH = H * (DEF_SCREEN.h + calib.screen.dh);
   const TAB_H = 26;
 
-  // Button sizes (fixed)
   const ZB = W * 0.115;
   const DB = W * 0.100;
   const OK_S = W * 0.110;
@@ -153,6 +195,15 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
     };
   }
 
+  // ── Drag handler: تحريك الزر بالسحب وتحديث موقعه ─────────────────────────
+  function handleBtnDragEnd(key: BtnKey, dx: number, dy: number) {
+    updateBtn(key, 0, dx);
+    updateBtn(key, 1, dy);
+  }
+
+  // Safe bottom padding for the calibration panel
+  const panelBottomPad = Math.max(insets.bottom, 16) + 8;
+
   return (
     <View style={s.root}>
       <StatusBar hidden />
@@ -165,7 +216,6 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
             <View style={s.content}>{children}</View>
           </SafeAreaInsetsContext.Provider>
 
-          {/* Tab indicator */}
           <View style={[s.tabBar, { height: TAB_H }]}>
             {TABS.map((tab, i) => (
               <TouchableOpacity
@@ -183,7 +233,7 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
           </View>
         </View>
 
-        {/* ── Secret activator: brand label, long-press 3s ── */}
+        {/* ── Secret activator ── */}
         <Pressable
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
@@ -194,75 +244,44 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
           <Text style={s.brandLabelTxt}>الخوبة للملاحة</Text>
         </Pressable>
 
-        {/* ══════════════════════════════════════════════════════════════════
-            Invisible button overlays (positioned over image buttons)
-            ══════════════════════════════════════════════════════════════════ */}
+        {/* ══ Button overlays ══════════════════════════════════════════════════ */}
 
-        {/* Zoom + */}
-        <TouchableOpacity onPress={calMode ? () => setSelBtn("ZOOM_IN") : () => press("ZOOM_IN")}
-          activeOpacity={calMode ? 0.6 : 0.4} style={getBtnStyle("ZOOM_IN")} />
-
-        {/* Zoom - */}
-        <TouchableOpacity onPress={calMode ? () => setSelBtn("ZOOM_OUT") : () => press("ZOOM_OUT")}
-          activeOpacity={calMode ? 0.6 : 0.4} style={getBtnStyle("ZOOM_OUT")} />
-
-        {/* تنقل (Navigate / cycle tabs) */}
-        <TouchableOpacity onPress={calMode ? () => setSelBtn("NAVIGATE") : () => press("NAVIGATE")}
-          activeOpacity={calMode ? 0.6 : 0.4} style={getBtnStyle("NAVIGATE")} />
-
-        {/* D-pad ▲ */}
-        <Pressable
-          onPress={calMode ? () => setSelBtn("D_UP") : noop}
-          onPressIn={calMode ? undefined : () => pressStart("D_UP")}
-          onPressOut={calMode ? undefined : () => pressEnd("D_UP")}
-          style={getBtnStyle("D_UP")}
-        />
-
-        {/* D-pad ▼ */}
-        <Pressable
-          onPress={calMode ? () => setSelBtn("D_DOWN") : noop}
-          onPressIn={calMode ? undefined : () => pressStart("D_DOWN")}
-          onPressOut={calMode ? undefined : () => pressEnd("D_DOWN")}
-          style={getBtnStyle("D_DOWN")}
-        />
-
-        {/* D-pad ◀ */}
-        <Pressable
-          onPress={calMode ? () => setSelBtn("D_LEFT") : noop}
-          onPressIn={calMode ? undefined : () => pressStart("D_LEFT")}
-          onPressOut={calMode ? undefined : () => pressEnd("D_LEFT")}
-          style={getBtnStyle("D_LEFT")}
-        />
-
-        {/* D-pad ▶ */}
-        <Pressable
-          onPress={calMode ? () => setSelBtn("D_RIGHT") : noop}
-          onPressIn={calMode ? undefined : () => pressStart("D_RIGHT")}
-          onPressOut={calMode ? undefined : () => pressEnd("D_RIGHT")}
-          style={getBtnStyle("D_RIGHT")}
-        />
-
-        {/* D-pad OK (tap = short, hold ~4s = long) */}
-        <Pressable
-          onPress={calMode ? () => setSelBtn("OK") : () => press("OK")}
-          onLongPress={calMode ? undefined : () => press("OK_LONG")}
-          delayLongPress={4000}
-          style={getBtnStyle("OK")}
-        />
-
-        {/* menu */}
-        <TouchableOpacity onPress={calMode ? () => setSelBtn("MENU") : () => press("MENU")}
-          activeOpacity={calMode ? 0.6 : 0.4} style={getBtnStyle("MENU")} />
-
-        {/* light */}
-        <TouchableOpacity onPress={calMode ? () => setSelBtn("LIGHT") : () => press("LIGHT")}
-          activeOpacity={calMode ? 0.6 : 0.4} style={getBtnStyle("LIGHT")} />
+        {calMode ? (
+          // وضع المعايرة: أزرار قابلة للسحب
+          <>
+            {(Object.keys(btnSizes) as BtnKey[]).map((key) => (
+              <DraggableBtn
+                key={key}
+                btnKey={key}
+                selBtn={selBtn}
+                setSelBtn={setSelBtn}
+                getBtnStyle={getBtnStyle}
+                onDragEnd={handleBtnDragEnd}
+                onPress={() => setSelBtn(key)}
+              />
+            ))}
+          </>
+        ) : (
+          // وضع التشغيل الطبيعي
+          <>
+            <TouchableOpacity onPress={() => press("ZOOM_IN")} activeOpacity={0.4} style={getBtnStyle("ZOOM_IN")} />
+            <TouchableOpacity onPress={() => press("ZOOM_OUT")} activeOpacity={0.4} style={getBtnStyle("ZOOM_OUT")} />
+            <TouchableOpacity onPress={() => press("NAVIGATE")} activeOpacity={0.4} style={getBtnStyle("NAVIGATE")} />
+            <Pressable onPressIn={() => pressStart("D_UP")}    onPressOut={() => pressEnd("D_UP")}    style={getBtnStyle("D_UP")} />
+            <Pressable onPressIn={() => pressStart("D_DOWN")}  onPressOut={() => pressEnd("D_DOWN")}  style={getBtnStyle("D_DOWN")} />
+            <Pressable onPressIn={() => pressStart("D_LEFT")}  onPressOut={() => pressEnd("D_LEFT")}  style={getBtnStyle("D_LEFT")} />
+            <Pressable onPressIn={() => pressStart("D_RIGHT")} onPressOut={() => pressEnd("D_RIGHT")} style={getBtnStyle("D_RIGHT")} />
+            <Pressable onPress={() => press("OK")} onLongPress={() => press("OK_LONG")} delayLongPress={4000} style={getBtnStyle("OK")} />
+            <TouchableOpacity onPress={() => press("MENU")}  activeOpacity={0.4} style={getBtnStyle("MENU")} />
+            <TouchableOpacity onPress={() => press("LIGHT")} activeOpacity={0.4} style={getBtnStyle("LIGHT")} />
+          </>
+        )}
 
       </ImageBackground>
 
-      {/* ── Calibration panel (floats above everything) ── */}
+      {/* ── لوحة المعايرة (شبه شفافة لرؤية حواف الإطار) ── */}
       {calMode && (
-        <View style={cs.panel}>
+        <View style={[cs.panel, { paddingBottom: panelBottomPad }]}>
           <View style={cs.tabSwitch}>
             <TouchableOpacity style={[cs.switchBtn, calTab === "screen" && cs.switchOn]}
               onPress={() => setCalTab("screen")}>
@@ -285,6 +304,11 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
 
           {calTab === "btns" && (
             <View style={{ flex: 1 }}>
+              {/* تلميح السحب */}
+              <View style={cs.dragHint}>
+                <Text style={cs.dragHintTxt}>👆 اسحب الزر المحدد (الأحمر) مباشرة على الشاشة لتحريكه</Text>
+              </View>
+
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={cs.btnScroll}>
                 {(Object.keys(BTN_LABELS) as BtnKey[]).map((k) => (
                   <TouchableOpacity key={k}
@@ -294,9 +318,11 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+
+              {/* ضبط دقيق بعد السحب */}
               <View style={cs.controls}>
-                <Stepper label="أعلى ↕ (Y)" onMinus={() => updateBtn(selBtn, 1, -CALIB_STEP)} onPlus={() => updateBtn(selBtn, 1, CALIB_STEP)} />
-                <Stepper label="يسار ↔ (X)" onMinus={() => updateBtn(selBtn, 0, -CALIB_STEP)} onPlus={() => updateBtn(selBtn, 0, CALIB_STEP)} />
+                <Stepper label="ضبط Y ↕" onMinus={() => updateBtn(selBtn, 1, -CALIB_STEP)} onPlus={() => updateBtn(selBtn, 1, CALIB_STEP)} />
+                <Stepper label="ضبط X ↔" onMinus={() => updateBtn(selBtn, 0, -CALIB_STEP)} onPlus={() => updateBtn(selBtn, 0, CALIB_STEP)} />
               </View>
             </View>
           )}
@@ -335,25 +361,28 @@ const s = StyleSheet.create({
 });
 
 const cs = StyleSheet.create({
-  panel:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "#1A1A2E", borderTopLeftRadius: 14, borderTopRightRadius: 14, padding: 10, maxHeight: 260, zIndex: 9999, elevation: 20 },
+  // شبه شفافة (0.5) لرؤية حواف الإطار الأبيض أثناء المعايرة
+  panel:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: "rgba(20, 20, 35, 0.82)", borderTopLeftRadius: 14, borderTopRightRadius: 14, padding: 10, paddingTop: 12, maxHeight: 300, zIndex: 9999, elevation: 20 },
   tabSwitch:   { flexDirection: "row", gap: 8, marginBottom: 8 },
-  switchBtn:   { flex: 1, paddingVertical: 6, borderRadius: 8, backgroundColor: "#2A2A4A", alignItems: "center" },
+  switchBtn:   { flex: 1, paddingVertical: 6, borderRadius: 8, backgroundColor: "rgba(42,42,74,0.85)", alignItems: "center" },
   switchOn:    { backgroundColor: "#FF4444" },
   switchTxt:   { color: "#FFF", fontSize: 12, fontWeight: "bold" },
   controls:    { gap: 6 },
   stepRow:     { flexDirection: "row", alignItems: "center", gap: 6 },
-  stepLabel:   { color: "#CCC", fontSize: 11, width: 80 },
-  stepBtn:     { width: 38, height: 32, backgroundColor: "#2A2A4A", borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  stepLabel:   { color: "#DDD", fontSize: 11, width: 80 },
+  stepBtn:     { width: 38, height: 32, backgroundColor: "rgba(42,42,74,0.9)", borderRadius: 8, alignItems: "center", justifyContent: "center" },
   stepTxt:     { color: "#FFF", fontSize: 20, lineHeight: 26 },
   btnScroll:   { marginBottom: 6 },
-  btnChip:     { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "#2A2A4A", borderRadius: 8, marginRight: 6, alignItems: "center", justifyContent: "center" },
+  btnChip:     { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: "rgba(42,42,74,0.9)", borderRadius: 8, marginRight: 6, alignItems: "center", justifyContent: "center" },
   btnChipOn:   { backgroundColor: "#FF4444" },
   btnChipTxt:  { color: "#FFF", fontSize: 11, fontWeight: "bold" },
+  dragHint:    { backgroundColor: "rgba(0,212,170,0.15)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 6, borderWidth: 1, borderColor: "rgba(0,212,170,0.3)" },
+  dragHintTxt: { color: "#00D4AA", fontSize: 10, textAlign: "center" },
   panelBtns:   { flexDirection: "row", gap: 8, marginTop: 10 },
-  btnReset:    { flex: 1, paddingVertical: 9, backgroundColor: "#2A2A4A", borderRadius: 8, alignItems: "center" },
+  btnReset:    { flex: 1, paddingVertical: 10, backgroundColor: "rgba(42,42,74,0.9)", borderRadius: 8, alignItems: "center" },
   btnResetTxt: { color: "#AAA", fontSize: 12 },
-  btnCancel:   { flex: 1, paddingVertical: 9, backgroundColor: "#3A2A2A", borderRadius: 8, alignItems: "center" },
+  btnCancel:   { flex: 1, paddingVertical: 10, backgroundColor: "rgba(58,42,42,0.9)", borderRadius: 8, alignItems: "center" },
   btnCancelTxt:{ color: "#FF8888", fontSize: 12 },
-  btnSave:     { flex: 1, paddingVertical: 9, backgroundColor: "#1A6A4A", borderRadius: 8, alignItems: "center" },
-  btnSaveTxt:  { color: "#FFF", fontSize: 12, fontWeight: "bold" },
+  btnSave:     { flex: 1, paddingVertical: 10, backgroundColor: "#1A6A4A", borderRadius: 8, alignItems: "center" },
+  btnSaveTxt:  { color: "#FFF", fontSize: 13, fontWeight: "bold" },
 });
