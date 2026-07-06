@@ -1,0 +1,14 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "E7FzObuv7A_QiEBQ1BpFP"
+uri = "file://compass-fix.tar.gz"
+type = "unspecified"
+title = "compass-fix.tar.gz — الملفات الثلاثة المُصلَحة"
+
+[[outputs]]
+id = "giIpKeiyQX0qXUApe_Hlr"
+uri = "file://alkhobah-fixed.tar.gz"
+type = "unspecified"
+title = "alkhobah-fixed.tar.gz — المشروع كامل مع إصلاح البوصلة"

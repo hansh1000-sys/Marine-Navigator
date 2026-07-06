@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "86f886a6-554a-485c-a905-d2a246138b46"
+      }
+    },
+    "android": {
+      "package": "com.hansh2.workspace"
+    }
+  }
+}
