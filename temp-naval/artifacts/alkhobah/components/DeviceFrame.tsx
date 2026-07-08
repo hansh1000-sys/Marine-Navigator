@@ -7,10 +7,12 @@ import {
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
 import { DeviceButton, useDeviceButtons, useDeviceContext } from "@/context/DeviceContext";
+import { useNavigation } from "@/context/NavigationContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   BTN_LABELS, BtnKey, CALIB_STEP, DEF_CALIB, DEF_SCREEN, useUIProps,
 } from "@/context/UIPropsContext";
+import { useVolumeButtons } from "@/hooks/useVolumeButtons";
 
 const DEVICE_IMG = require("../assets/images/device-frame.jpg");
 
@@ -105,9 +107,23 @@ export default function DeviceFrame({ children }: { children: React.ReactNode })
   const [selBtn, setSelBtn] = useState<BtnKey>("ZOOM_IN");
   const longRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const {
+    currentLocation, addWaypoint, waypoints,
+  } = useNavigation();
+
   function goTab(idx: number) {
     router.navigate(TABS[idx].route as any);
   }
+
+  // ── أزرار الصوت الفيزيائية ───────────────────────────────────────────────
+  // Volume Up  → حفظ الموقع الحالي فوراً
+  // Volume Down → التنقل للصفحة التالية
+  useVolumeButtons({
+    currentLocation,
+    addWaypoint,
+    waypointsCount: waypoints.length,
+    onNavigate: () => goTab((activeTab + 1) % TABS.length),
+  });
 
   useDeviceButtons((btn: DeviceButton) => {
     if (btn === "NAVIGATE") {
