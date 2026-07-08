@@ -136,8 +136,7 @@
       ],
       [
         "expo-task-manager"
-      ],
-      "react-native-volume-manager"
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
